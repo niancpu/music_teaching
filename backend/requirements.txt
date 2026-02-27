@@ -13,4 +13,3 @@ redis>=5.0.0
 
 # 语音对话模块依赖
 websockets>=12.0
-pyaudio>=0.2.14

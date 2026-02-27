@@ -213,7 +213,7 @@ export default function VisualizationGenerator() {
         <div className="mt-8">
           <button
             onClick={handleGenerate}
-            disabled={!selectedSong || isSubmitting || (task && ['pending', 'analyzing', 'rendering'].includes(task.status))}
+            disabled={!selectedSong || isSubmitting || !!(task && ['pending', 'analyzing', 'rendering'].includes(task.status))}
             className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium transition-colors flex justify-center items-center"
           >
             {isSubmitting ? (

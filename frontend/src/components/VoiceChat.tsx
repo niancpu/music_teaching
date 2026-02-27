@@ -37,7 +37,7 @@ export default function VoiceChat({ className = '' }: VoiceChatProps) {
   useEffect(() => {
     const checkBackend = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/health`);
+        const response = await fetch(`${API_BASE_URL}/api/v1/health`);
         if (response.ok) {
           setIsBackendReady(true);
           updateStatus('点击按钮开始录音');
@@ -263,7 +263,7 @@ export default function VoiceChat({ className = '' }: VoiceChatProps) {
       formData.append('audio_file', wavBlob, 'recording.wav');
       formData.append('recv_timeout', '30');
 
-      const response = await fetch(`${API_BASE_URL}/api/dialog/audio`, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/dialog/audio`, {
         method: 'POST',
         body: formData,
       });

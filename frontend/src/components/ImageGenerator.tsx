@@ -207,7 +207,7 @@ export default function ImageGenerator() {
         <div className="mt-8">
           <button
             onClick={handleGenerate}
-            disabled={!selectedSong || isSubmitting || (task && ['pending', 'analyzing', 'generating'].includes(task.status))}
+            disabled={!selectedSong || isSubmitting || !!(task && ['pending', 'analyzing', 'generating'].includes(task.status))}
             className="w-full bg-purple-600 text-white py-3 rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium transition-colors flex justify-center items-center"
           >
             {isSubmitting ? (

@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Music Teaching Audio Community Platform (音乐教师音频社区) - A web platform for music teachers to access teaching audio resources, view musical scores, and manage orchestral track playback with external performance listening capabilities.
+Music Teaching Audio Community Platform (音乐教师音频社区) - A web platform for music teachers to access teaching audio resources, view musical scores, manage orchestral track playback, and interact via AI voice dialog.
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    NGINX (Port 80)                          │
-│              (Reverse Proxy & Load Balancer)                │
+│         /api/* → backend:8000  |  /* → frontend:3000       │
 └──────────────────┬──────────────────┬──────────────────────┘
                    │                  │
         ┌──────────▼──────────┐  ┌────▼──────────────┐
@@ -19,12 +19,12 @@ Music Teaching Audio Community Platform (音乐教师音频社区) - A web platf
         │  Next.js + React    │  │ FastAPI + Python  │
         └─────────────────────┘  └───────────────────┘
                                          │
-                   ┌─────────────────────┼─────────────────────┐
-                   │                     │                     │
-           ┌───────▼───────┐     ┌───────▼───────┐     ┌───────▼───────┐
-           │ Redis + Celery│     │   Remotion    │     │   librosa     │
-           │ (Image Tasks) │     │ (Video Render)│     │(Audio Analysis)│
-           └───────────────┘     └───────────────┘     └───────────────┘
+              ┌──────────────┬───────────┼───────────┬──────────────┐
+              │              │           │           │              │
+      ┌───────▼──────┐ ┌────▼────┐ ┌────▼────┐ ┌───▼──────┐ ┌────▼─────┐
+      │Redis + Celery│ │Remotion │ │ librosa │ │豆包 Voice│ │Task JSON │
+      │(Image Tasks) │ │(Video)  │ │(Audio)  │ │(WebSocket)│ │(State)   │
+      └──────────────┘ └─────────┘ └─────────┘ └──────────┘ └──────────┘
 ```
 
 - **Frontend:** Next.js 16, React 19, TypeScript 5, Tailwind CSS 4
@@ -66,26 +66,57 @@ docker-compose up --build    # Runs all services on port 80
 cd frontend && npm run lint  # ESLint check
 ```
 
-## Remotion Module
+## Backend Structure
 
-The `remotion/` directory contains video composition components for music visualization:
+The backend uses a modular FastAPI architecture under `backend/app/`:
 
-```
-remotion/
-├── src/
-│   ├── Root.tsx                    # Composition registry
-│   ├── compositions/
-│   │   ├── CircularWaveform.tsx    # Circular audio visualization
-│   │   ├── RadialWaveform.tsx      # Radial bars visualization
-│   │   ├── BarWaveform.tsx         # Horizontal bars visualization
-│   │   └── ParticleBreathing.tsx   # 3D particle system (Three.js)
-│   └── types/audio-data.ts         # Audio analysis data types
-└── public/
-    ├── audio/                      # Audio files (copied from frontend)
-    └── data/                       # Analysis JSON files (generated)
-```
+- `main.py` - FastAPI app factory with CORS and exception handlers
+- `config.py` - Settings via pydantic-settings (all env vars)
+- `api/v1/endpoints/` - Route handlers (health, songs, audio, chat, visualization, image_generation, ppt, dialog)
+- `services/` - Business logic
+- `schemas/` - Pydantic request/response models
+- `tasks/` - Celery async tasks
+- `core/` - Security (CORS) and exception handlers
 
-**Visualization Workflow:**
+API docs: `/api/docs` (Swagger), `/api/redoc`
+
+### Two Async Task Systems
+
+The backend uses two different async patterns — this is a key architectural distinction:
+
+**Image Generation** (Celery + Redis):
+- `POST /api/v1/image-generation/generate` → returns task_id
+- `GET /api/v1/image-generation/status/{task_id}` → poll for results
+- Max concurrent: 3 (configurable via `MAX_CONCURRENT_IMAGE_TASKS`)
+
+**Visualization Rendering** (FastAPI BackgroundTasks + JSON file persistence):
+- `POST /api/v1/visualization/render` → returns task_id
+- `GET /api/v1/visualization/status/{task_id}` → check status
+- `GET /api/v1/visualization/download/{task_id}` → download video
+- Task state stored as JSON files in `backend/data/tasks/` (not Redis)
+- Max concurrent renders: 2 (asyncio.Semaphore in `task_manager.py`)
+- Status flow: pending → analyzing → rendering → completed/failed
+
+### Audio Analysis Pipeline
+
+`audio_analysis_service.py` uses librosa to extract per-frame audio data for Remotion:
+- RMS amplitude (normalized 0-1)
+- Mel-spectrogram (128 bands)
+- Output: JSON with duration, fps, total_frames, and frame array
+- Saved to `remotion/public/data/` for Remotion to consume
+
+### Voice Dialog System
+
+`dialog.py` + `services/voice/` implement AI voice conversation via 豆包 (ByteDance) Realtime API:
+- `POST /api/v1/dialog/audio` - Upload WAV, get AI voice response
+- `GET /api/v1/dialog/output/{filename}` - Download response PCM audio
+- Uses WebSocket binary protocol with gzip compression
+- Audio: Input 16kHz mono PCM, Output 24kHz mono PCM
+- File storage in `voice_data/uploads/` and `voice_data/outputs/` (auto-cleanup keeps max 5 sessions)
+- System role configured as "音乐老师" (music teacher)
+
+## Visualization Workflow
+
 1. Frontend submits render request → `POST /api/v1/visualization/render`
 2. Backend analyzes audio with librosa → saves JSON to `remotion/public/data/`
 3. Backend invokes Remotion CLI → `npx remotion render <Composition>`
@@ -94,49 +125,27 @@ remotion/
 **Adding New Visualizations:**
 1. Create composition in `remotion/src/compositions/`
 2. Register in `remotion/src/Root.tsx`
-3. Add style mapping in `backend/app/services/render_service.py` (composition_map)
+3. Add style mapping in `backend/app/services/render_service.py` (`composition_map` dict)
 4. Add option in `frontend/src/components/VisualizationGenerator.tsx`
 
-## Backend Structure
+Current compositions: CircularWaveform, RadialWaveform, BarWaveform, ParticleBreathing (Three.js)
 
-The backend uses a modular FastAPI architecture under `backend/app/`:
+Remotion compositions use a delayRender/continueRender pattern to load audio data JSON before rendering. Props schema requires `dataFile`, `audioSrc`, and `colorScheme`.
 
-- `main.py` - FastAPI app factory
-- `config.py` - Settings via pydantic-settings
-- `api/v1/endpoints/` - Route handlers
-- `services/` - Business logic (render_service.py orchestrates Remotion)
-- `tasks/` - Celery async tasks
+## Frontend
 
-API docs: `/api/docs` (Swagger), `/api/redoc`
+TypeScript path alias: `@/*` → `./src/*`
 
-### Async Task Processing
+Next.js output mode: `standalone` (for Docker deployment)
 
-**Image Generation** (Celery + Redis):
-- `POST /api/v1/image-generation/generate` → returns task_id
-- `GET /api/v1/image-generation/status/{task_id}` → poll for results
+### API Client Layer
 
-**Visualization Rendering** (BackgroundTasks):
-- `POST /api/v1/visualization/render` → returns task_id
-- `GET /api/v1/visualization/status/{task_id}` → check status
-- `GET /api/v1/visualization/download/{task_id}` → download video
+`frontend/src/lib/api/` provides a typed API client:
+- `client.ts` - Fetch wrapper returning `APIResponse<T>`, throws `APIError` on failure
+- `endpoints/` - Domain-specific functions (songs, chat, visualization, image_generation, audio, ppt)
+- `hooks/` - React hooks (useSongs, useChat)
 
-## Frontend API Client
-
-The frontend uses a typed API client layer in `frontend/src/lib/api/`:
-
-- `client.ts` - Fetch wrapper with `APIResponse<T>` handling and `APIError` class
-- `endpoints/` - Domain-specific API functions (songs, chat, visualization, etc.)
-- `hooks/` - React hooks for data fetching (useSongs, useChat)
-
-## Key Frontend Components
-
-- **`AudioPlayer.tsx`** - Multi-track synchronized playback with microphone detection (RMS analysis, hysteresis thresholds)
-- **`VisualizationGenerator.tsx`** - Video generation UI with style/resolution selection
-- **`ImageGenerator.tsx`** - Audio-to-image generation with style presets
-- **`ScoreViewer.tsx`** - PDF viewer using react-pdf
-- **`VoiceChat.tsx`** - Voice conversation interface
-
-## Data Model
+### Data Model
 
 Songs defined in `frontend/src/data/songs.json`:
 
@@ -162,6 +171,7 @@ Copy `backend/.env.example` to `backend/.env`:
 - `AUDD_API_KEY` - Audio analysis API
 - `IMAGE_API_PROVIDER` - "openai" or "google"
 - `OPENAI_IMAGE_*` / `GOOGLE_IMAGE_*` - Image generation config
+- `VOICE_API_APP_ID`, `VOICE_API_ACCESS_KEY`, `VOICE_API_APP_KEY` - 豆包 voice dialog API
 
 ## Asset Locations
 
@@ -169,3 +179,5 @@ Copy `backend/.env.example` to `backend/.env`:
 - Scores: `frontend/public/scores/`
 - Generated videos: `frontend/public/videos/`
 - Song metadata: `frontend/src/data/songs.json`
+- Audio analysis JSON: `remotion/public/data/`
+- Voice dialog files: `voice_data/uploads/`, `voice_data/outputs/`

@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     TASK_RESULT_EXPIRES: int = 86400
     MAX_CONCURRENT_IMAGE_TASKS: int = 3
 
+    # Voice Dialog (豆包 Realtime API)
+    VOICE_API_APP_ID: str = ""
+    VOICE_API_ACCESS_KEY: str = ""
+    VOICE_API_APP_KEY: str = ""
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
