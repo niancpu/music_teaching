@@ -57,3 +57,4 @@ remotion/out/
 /语音模块/uploads/*
 !/语音模块/outputs/.gitkeep
 !/语音模块/uploads/.gitkeep
+backend/voice_data/

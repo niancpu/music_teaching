@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     AI_MODEL: str = ""
 
     # CORS
-    CORS_ORIGINS: list[str] = ["http://localhost:3000"]
+    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://169.254.127.9:3001"]
 
     # Application
     DEBUG: bool = False
