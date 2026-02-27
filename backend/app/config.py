@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     AI_MODEL: str = ""
 
     # CORS
-    CORS_ORIGINS: list[str] = ["http://localhost:3000"]
+    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://169.254.127.9:3001"]
 
     # Application
     DEBUG: bool = False
@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     # Task Configuration
     TASK_RESULT_EXPIRES: int = 86400
     MAX_CONCURRENT_IMAGE_TASKS: int = 3
+
+    # Voice Dialog (豆包 Realtime API)
+    VOICE_API_APP_ID: str = ""
+    VOICE_API_ACCESS_KEY: str = ""
+    VOICE_API_APP_KEY: str = ""
 
     class Config:
         env_file = ".env"
