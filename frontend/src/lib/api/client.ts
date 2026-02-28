@@ -90,14 +90,17 @@ export async function apiGet<T>(
   endpoint: string,
   params?: Record<string, string>
 ): Promise<T> {
-  const url = new URL(`${API_V1_URL}${endpoint}`);
+  let url = `${API_V1_URL}${endpoint}`;
   if (params) {
+    const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
-      if (value) url.searchParams.append(key, value);
+      if (value) searchParams.append(key, value);
     });
+    const qs = searchParams.toString();
+    if (qs) url += `?${qs}`;
   }
 
-  const response = await fetch(url.toString(), {
+  const response = await fetch(url, {
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
@@ -141,14 +144,17 @@ export async function apiGetDirect<T>(
   endpoint: string,
   params?: Record<string, string>
 ): Promise<T> {
-  const url = new URL(`${API_V1_URL}${endpoint}`);
+  let url = `${API_V1_URL}${endpoint}`;
   if (params) {
+    const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
-      if (value) url.searchParams.append(key, value);
+      if (value) searchParams.append(key, value);
     });
+    const qs = searchParams.toString();
+    if (qs) url += `?${qs}`;
   }
 
-  const response = await fetch(url.toString(), {
+  const response = await fetch(url, {
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',

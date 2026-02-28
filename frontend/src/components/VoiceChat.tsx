@@ -1,9 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-
-// API基础URL - 语音对话后端服务
-const API_BASE_URL = process.env.NEXT_PUBLIC_VOICE_API_URL || 'http://localhost:8000';
+import { API_BASE_URL } from '@/lib/api/config';
 
 type StatusType = 'idle' | 'success' | 'error' | 'processing';
 

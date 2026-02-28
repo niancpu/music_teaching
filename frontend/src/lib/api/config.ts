@@ -3,10 +3,10 @@
  */
 
 // For server-side rendering (internal Docker network)
-const INTERNAL_API_URL = process.env.INTERNAL_API_URL || 'http://localhost:8000';
+const INTERNAL_API_URL = process.env.INTERNAL_API_URL ?? 'http://localhost:8000';
 
 // For client-side (browser) - goes through nginx in production
-const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
 
 // Use internal URL for server-side, public URL for client-side
 const isServer = typeof window === 'undefined';
