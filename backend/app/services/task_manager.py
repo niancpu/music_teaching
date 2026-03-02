@@ -5,26 +5,30 @@ Uses JSON files for task state persistence.
 import asyncio
 import json
 import uuid
-from datetime import datetime
 from pathlib import Path
 from typing import Callable, Coroutine, Any
 
 from app.schemas.visualization import VisualizationTask
+from app.config import get_settings
 
 
 # Task storage directory
 TASKS_DIR = Path(__file__).parent.parent.parent / "data" / "tasks"
 
-# Concurrency limit for rendering
-MAX_CONCURRENT_RENDERS = 2
 _render_semaphore: asyncio.Semaphore | None = None
+_render_limit: int | None = None
 
 
 def _get_semaphore() -> asyncio.Semaphore:
     """Get or create the render semaphore."""
-    global _render_semaphore
-    if _render_semaphore is None:
-        _render_semaphore = asyncio.Semaphore(MAX_CONCURRENT_RENDERS)
+    global _render_semaphore, _render_limit
+    settings = get_settings()
+    max_concurrent_renders = max(1, settings.MAX_CONCURRENT_RENDER_TASKS)
+
+    if _render_semaphore is None or _render_limit != max_concurrent_renders:
+        _render_semaphore = asyncio.Semaphore(max_concurrent_renders)
+        _render_limit = max_concurrent_renders
+
     return _render_semaphore
 
 

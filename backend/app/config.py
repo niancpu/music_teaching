@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # Task Configuration
     TASK_RESULT_EXPIRES: int = 86400
     MAX_CONCURRENT_IMAGE_TASKS: int = 3
+    MAX_CONCURRENT_RENDER_TASKS: int = 2
+    REMOTION_FRAME_CONCURRENCY: int = 2
 
     # Voice Dialog (豆包 Realtime API)
     VOICE_API_APP_ID: str = ""

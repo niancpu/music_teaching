@@ -87,3 +87,12 @@ CORS_ORIGINS=["http://localhost:3000"]
 ## 📄 许可证
 
 MIT License
+
+## 后端部署位置
+
+后端服务已部署在服务器别名 `TX`（配置见 `C:\Users\wnz\.ssh\config`）。
+
+- SSH 连接：`ssh TX`
+- 别名对应主机：`Host TX`（`HostName 43.139.169.47`，`User wnz`）
+
+如需在服务器上检查后端状态，请先通过 `ssh TX` 登录，再进入实际部署目录执行服务检查命令。

@@ -1,9 +1,7 @@
 """
 Visualization API endpoints for audio visualization video generation.
 """
-import asyncio
 import logging
-import threading
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import FileResponse
 
@@ -13,7 +11,7 @@ from app.schemas.visualization import (
     VisualizationTaskResponse
 )
 from app.services import task_manager
-from app.services.render_service import render_visualization_sync, VIDEO_OUTPUT_DIR
+from app.services.render_service import start_render_task, VIDEO_OUTPUT_DIR
 
 
 router = APIRouter(prefix="/visualization")
@@ -42,8 +40,8 @@ async def create_render_task(
     logger.info(f"Created visualization task: {task.task_id}")
     print(f"[DEBUG] Created visualization task: {task.task_id}")
 
-    # Start render in background thread
-    background_tasks.add_task(render_visualization_sync, task.task_id, request)
+    # Start render with semaphore-based queueing/concurrency control
+    background_tasks.add_task(start_render_task, task.task_id, request)
 
     return VisualizationTaskResponse(
         task_id=task.task_id,

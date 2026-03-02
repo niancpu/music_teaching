@@ -10,6 +10,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from app.config import get_settings
 from app.schemas.visualization import VisualizationRequest
 from app.services.audio_analysis_service import analyze_audio, save_analysis_to_json, AUDIO_BASE_PATH
 from app.services import task_manager
@@ -18,11 +19,39 @@ from app.services import task_manager
 logger = logging.getLogger(__name__)
 
 # Paths
-PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
-REMOTION_DIR = PROJECT_ROOT / "remotion"
+
+
+def _resolve_project_root() -> Path:
+    """
+    Resolve project root with optional env override.
+
+    Layouts supported:
+    1) Monorepo: <root>/backend/app/services/render_service.py
+    2) Standalone backend deploy: <backend_root>/app/services/render_service.py
+    """
+    env_root = os.getenv("MUSIC_TEACHING_PROJECT_ROOT")
+    if env_root:
+        return Path(env_root).expanduser().resolve()
+
+    backend_root = Path(__file__).resolve().parents[2]
+    monorepo_root = backend_root.parent
+
+    # Prefer a root that already contains a Remotion project.
+    if (monorepo_root / "remotion" / "package.json").exists():
+        return monorepo_root
+    if (backend_root / "remotion" / "package.json").exists():
+        return backend_root
+
+    # Keep backward-compatible fallback.
+    return monorepo_root
+
+
+PROJECT_ROOT = _resolve_project_root()
+REMOTION_DIR = Path(os.getenv("REMOTION_DIR", str(PROJECT_ROOT / "remotion"))).resolve()
 REMOTION_DATA_DIR = REMOTION_DIR / "public" / "data"
 REMOTION_AUDIO_DIR = REMOTION_DIR / "public" / "audio"
-VIDEO_OUTPUT_DIR = PROJECT_ROOT / "frontend" / "public" / "videos"
+FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", str(PROJECT_ROOT / "frontend"))).resolve()
+VIDEO_OUTPUT_DIR = FRONTEND_DIR / "public" / "videos"
 
 # Resolution mappings
 RESOLUTION_MAP = {
@@ -32,7 +61,51 @@ RESOLUTION_MAP = {
 }
 
 # Thread pool for running subprocess
-_executor = ThreadPoolExecutor(max_workers=2)
+_settings = get_settings()
+_executor = ThreadPoolExecutor(max_workers=max(1, _settings.MAX_CONCURRENT_RENDER_TASKS))
+
+
+def _get_render_frame_concurrency() -> int:
+    """
+    Per-render frame concurrency passed to Remotion.
+    """
+    settings = get_settings()
+    return max(1, settings.REMOTION_FRAME_CONCURRENCY)
+
+
+def _resolve_remotion_cli() -> str:
+    """
+    Resolve local Remotion CLI binary path.
+    """
+    candidates = [
+        REMOTION_DIR / "node_modules" / ".bin" / "remotion",
+        REMOTION_DIR / "node_modules" / ".bin" / "remotion.cmd",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+
+    raise FileNotFoundError(
+        "Remotion CLI not found. Please run dependency install first: "
+        f"`cd {REMOTION_DIR} && npm ci`"
+    )
+
+
+def _validate_remotion_project() -> None:
+    """
+    Validate required Remotion project files before rendering.
+    """
+    required_paths = [
+        REMOTION_DIR / "package.json",
+        REMOTION_DIR / "src",
+        REMOTION_DIR / "remotion.config.ts",
+    ]
+    missing = [str(path) for path in required_paths if not path.exists()]
+    if missing:
+        raise FileNotFoundError(
+            "Remotion project is incomplete. Missing: "
+            + ", ".join(missing)
+        )
 
 
 def _ensure_audio_available(audio_path: str) -> None:
@@ -89,6 +162,8 @@ async def render_visualization(task_id: str, request: VisualizationRequest) -> N
     """
     try:
         logger.info(f"Starting render for task {task_id}")
+        _validate_remotion_project()
+        remotion_cli = _resolve_remotion_cli()
 
         # Update status to analyzing
         task_manager.update_task(task_id, status="analyzing", progress=10)
@@ -138,10 +213,15 @@ async def render_visualization(task_id: str, request: VisualizationRequest) -> N
 
         props_json = json.dumps(props)
         logger.info(f"Props: {props_json}")
+        frame_concurrency = _get_render_frame_concurrency()
 
         # Build command string
         props_escaped = props_json.replace('"', '\\"')
-        cmd = f'npx remotion render {composition} "{output_path}" --props="{props_escaped}" --width={width} --height={height} --codec=h264'
+        cmd = (
+            f'"{remotion_cli}" render {composition} "{output_path}" '
+            f'--props="{props_escaped}" --width={width} --height={height} '
+            f'--codec=h264 --concurrency={frame_concurrency}'
+        )
         logger.info(f"Running command: {cmd}")
         logger.info(f"Working directory: {REMOTION_DIR}")
 
@@ -264,6 +344,9 @@ def render_visualization_sync(task_id: str, request: VisualizationRequest) -> No
     logger.info(f"render_visualization_sync called for {task_id}")
 
     try:
+        _validate_remotion_project()
+        remotion_cli = _resolve_remotion_cli()
+
         # Update status to analyzing
         task_manager.update_task(task_id, status="analyzing", progress=10)
 
@@ -312,8 +395,13 @@ def render_visualization_sync(task_id: str, request: VisualizationRequest) -> No
         }
 
         props_json = json.dumps(props)
+        frame_concurrency = _get_render_frame_concurrency()
         props_escaped = props_json.replace('"', '\\"')
-        cmd = f'npx remotion render {composition} "{output_path}" --props="{props_escaped}" --width={width} --height={height} --codec=h264'
+        cmd = (
+            f'"{remotion_cli}" render {composition} "{output_path}" '
+            f'--props="{props_escaped}" --width={width} --height={height} '
+            f'--codec=h264 --concurrency={frame_concurrency}'
+        )
 
         print(f"[DEBUG] Running command: {cmd}")
         logger.info(f"Running command: {cmd}")

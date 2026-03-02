@@ -25,6 +25,11 @@ class OpenAIImageGenerator:
         self.api_url = settings.OPENAI_IMAGE_API_URL
         self.model = settings.OPENAI_IMAGE_MODEL
 
+        if not self.api_key:
+            raise ValueError("OPENAI_IMAGE_API_KEY is not configured")
+        if not self.api_url:
+            raise ValueError("OPENAI_IMAGE_API_URL is not configured")
+
     async def generate(self, prompt: str, aspect_ratio: str) -> str:
         """
         Generate an image using OpenAI-compatible API.
@@ -71,6 +76,9 @@ class GoogleImageGenerator:
         settings = get_settings()
         self.api_key = settings.GOOGLE_IMAGE_API_KEY
         self.project_id = settings.GOOGLE_IMAGE_PROJECT_ID
+
+        if not self.api_key:
+            raise ValueError("GOOGLE_IMAGE_API_KEY is not configured")
 
     async def generate(self, prompt: str, aspect_ratio: str) -> str:
         """
@@ -125,6 +133,31 @@ def get_image_generator(provider: str | None = None) -> ImageGenerator:
         return GoogleImageGenerator()
     else:
         return OpenAIImageGenerator()
+
+
+def validate_image_provider_config(provider: str | None = None) -> None:
+    """
+    Validate that required credentials exist for the selected image provider.
+
+    Raises:
+        ValueError: If provider is unsupported or credentials are missing.
+    """
+    settings = get_settings()
+    provider = provider or settings.IMAGE_API_PROVIDER
+
+    if provider == "google":
+        if not settings.GOOGLE_IMAGE_API_KEY:
+            raise ValueError("GOOGLE_IMAGE_API_KEY is not configured")
+        return
+
+    if provider == "openai":
+        if not settings.OPENAI_IMAGE_API_KEY:
+            raise ValueError("OPENAI_IMAGE_API_KEY is not configured")
+        if not settings.OPENAI_IMAGE_API_URL:
+            raise ValueError("OPENAI_IMAGE_API_URL is not configured")
+        return
+
+    raise ValueError(f"Unsupported image provider: {provider}")
 
 
 def build_prompt_from_features(features: AudioFeatures, style: str, custom_prompt: str | None = None) -> str:

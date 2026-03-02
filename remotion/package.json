@@ -9,12 +9,12 @@
   },
   "dependencies": {
     "@react-three/fiber": "^8.18.0",
-    "@remotion/cli": "^4.0.0",
-    "@remotion/player": "^4.0.0",
-    "@remotion/three": "^4.0.414",
+    "@remotion/cli": "4.0.410",
+    "@remotion/player": "4.0.410",
+    "@remotion/three": "4.0.410",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "remotion": "^4.0.0",
+    "remotion": "4.0.410",
     "three": "^0.160.1",
     "zod": "^3.22.3"
   },

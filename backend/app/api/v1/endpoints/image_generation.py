@@ -3,6 +3,7 @@ API endpoints for image generation from audio.
 """
 from fastapi import APIRouter, HTTPException
 from celery.result import AsyncResult
+from kombu.exceptions import OperationalError
 
 from app.celery_app import celery_app
 from app.schemas.image_generation import (
@@ -11,6 +12,7 @@ from app.schemas.image_generation import (
     ImageGenerationTask,
     AudioFeatures
 )
+from app.services.image_generation_service import validate_image_provider_config
 from app.tasks.image_tasks import generate_image_from_audio
 
 
@@ -25,13 +27,24 @@ async def submit_generation_task(request: ImageGenerationRequest):
     The task will analyze the audio file and generate an image based on
     the extracted features. Use the returned task_id to poll for status.
     """
-    task = generate_image_from_audio.delay(
-        audio_path=request.audio_path,
-        style=request.style,
-        aspect_ratio=request.aspect_ratio,
-        custom_prompt=request.custom_prompt,
-        provider=request.provider
-    )
+    try:
+        validate_image_provider_config(request.provider)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    try:
+        task = generate_image_from_audio.delay(
+            audio_path=request.audio_path,
+            style=request.style,
+            aspect_ratio=request.aspect_ratio,
+            custom_prompt=request.custom_prompt,
+            provider=request.provider
+        )
+    except OperationalError as e:
+        raise HTTPException(
+            status_code=503,
+            detail="Task queue is unavailable. Please try again later."
+        ) from e
 
     return ImageGenerationSubmitResponse(
         task_id=task.id,
